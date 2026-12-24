@@ -1,4 +1,38 @@
-# UmaStudio
+# UmaStudio — Japanese Steam compatibility fork
+
+> **Unofficial third-party fork, modified by AI (DeepSeek).**
+> This repository is a fork of [oHaruki/UmaStudio](https://github.com/oHaruki/UmaStudio),
+> maintained by [lewis022](https://github.com/lewis022). It is **not** the upstream
+> author's official release and is not affiliated with or endorsed by upstream.
+> The fork starts from upstream **v0.3.0**, commit
+> [`68a48104ea60c679f8dcf7d26e1fe0c781b9eb39`](https://github.com/oHaruki/UmaStudio/commit/68a48104ea60c679f8dcf7d26e1fe0c781b9eb39),
+> and remains licensed under GPL-3.0.
+>
+> **AI-assisted changes:** the Japanese Steam compatibility patch and release
+> preparation were developed with **AI assistance (DeepSeek, via DeepSeek
+> Harness)**. The compatibility changes are in `viewer/gamepaths.py`,
+> `viewer/offline.py`, and `viewer/cyspring.py`. See
+> [Japanese Steam compatibility notes](docs/jp-steam-fork.md) for scope,
+> limitations, and validation.
+
+## Japanese Steam compatibility (fork changes)
+
+- Finds the Japanese `UmamusumePrettyDerby_Jpn` installation (and the Global
+  edition) in Steam libraries, including data kept under its `_Data\Persistent`
+  folder. Manually picking an install or data folder is still supported.
+- Reads the newer Japanese encrypted asset manifest with the bundled
+  **SQLite3MC 2.8.0** runtime and a database key derived from the user's own
+  game settings. No game data is included in this repository or its releases.
+- Loads character models, textures, expressions, poses, motion, stages, and
+  props from the local installation. **Hair/cloth spring physics is disabled**
+  in this fork: the protected Japanese native plugin cannot be loaded
+  standalone, so hair and cloth remain in their skinned/animated pose. Other
+  features have not all been regression-tested; see the notes linked above.
+
+Download this fork's build from
+[lewis022/UmaStudio Releases](https://github.com/lewis022/UmaStudio/releases),
+not from upstream's release page. Upstream's documentation follows, with
+download links adjusted below.
 
 Pose Uma Musume characters, give them props and backgrounds, and save PNGs or videos.
 
@@ -11,7 +45,7 @@ Website and guide: https://umastudio.byharuki.dev
 
 ## Download
 
-1. Get `UmaStudio-<version>.zip` from [Releases](https://github.com/oHaruki/UmaStudio/releases/latest).
+1. Get the fork build from [this fork's Releases](https://github.com/lewis022/UmaStudio/releases/latest).
 2. Extract it anywhere and run `UmaStudio.exe`.
 
 You need:
@@ -90,3 +124,12 @@ UmaStudio is a fan project and not affiliated with Cygames. It ships no game fil
 it shows comes from your own install. Characters and art belong to their owners.
 
 Licensed under GPL-3.0 (see [LICENSE](LICENSE)). Bundles [three.js](https://threejs.org) (MIT, `viewer/static/vendor/three-LICENSE.txt`).
+
+This fork also bundles **SQLite3MC 2.8.0** (SQLite3 Multiple Ciphers by Ulrich
+Telle and contributors, MIT; see
+[`viewer/SQLite3MultipleCiphers-LICENSE.txt`](viewer/SQLite3MultipleCiphers-LICENSE.txt)
+and the upstream project's license files). The `sqlite3mc_x64.dll` binary is
+included unmodified. The 11-byte bundle compatibility constant in
+`viewer/offline.py` comes from the community
+[UmaViewer](https://github.com/katboi01/UmaViewer) project. The fork is not
+affiliated with or endorsed by either project.

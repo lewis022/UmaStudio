@@ -1,82 +1,137 @@
-"""Where the game is installed and where its downloaded data (meta, master/, dat/) lives.
+'''Where the game is installed and where its downloaded data lives.
 
-Older installs keep the data in LocalLow\\Cygames\\Umamusume, newer ones in the install
-folder under UmamusumePrettyDerby_Data\\Persistent. Both are checked, and the user can pick
-the folder by hand when neither is found (saved to %LOCALAPPDATA%\\UmaStudio\\game.json).
-"""
+Supports both the Global layout (UmamusumePrettyDerby_Data) and the Japanese
+layout (UmamusumePrettyDerby_Jpn_Data).  A picked folder may be the install
+folder, its *_Data folder, its Persistent folder, or the old LocalLow folder.
+'''
+
 import json
 import os
 import re
 import time
 
-CONFIG = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "UmaStudio")
-SETTINGS = os.path.join(CONFIG, "game.json")
-LOCALLOW = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "Cygames", "Umamusume")
-DATA_DIR = "UmamusumePrettyDerby_Data"
-DLL = os.path.join(DATA_DIR, "Plugins", "x86_64", "CySpringPlugin.dll")
+CONFIG = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'UmaStudio')
+SETTINGS = os.path.join(CONFIG, 'game.json')
+LOCALLOW = os.path.join(os.path.expanduser('~'), 'AppData', 'LocalLow', 'Cygames', 'Umamusume')
+DATA_DIR = 'UmamusumePrettyDerby_Data'  # kept for callers that import the old constant
+KNOWN_DATA_DIRS = ('UmamusumePrettyDerby_Jpn_Data', 'UmamusumePrettyDerby_Data')
+_cache = {'at': 0.0, 'game': None, 'data': LOCALLOW}
 
-_cache = {"at": 0.0, "game": None, "data": LOCALLOW}
+
+def _looks_like_data_dir(path):
+    return (os.path.isdir(os.path.join(path, 'Plugins'))
+            or os.path.isfile(os.path.join(path, 'resources.assets'))
+            or os.path.isfile(os.path.join(path, 'globalgamemanagers')))
+
+
+def data_dirs(game):
+    '''The *_Data directories of an install, best match first.'''
+    if not game or not os.path.isdir(game):
+        return []
+    found = []
+    for name in KNOWN_DATA_DIRS:
+        p = os.path.join(game, name)
+        if os.path.isdir(p) and _looks_like_data_dir(p):
+            found.append(name)
+    try:
+        for name in os.listdir(game):
+            p = os.path.join(game, name)
+            if (name.endswith('_Data') and name not in found
+                    and os.path.isdir(p) and _looks_like_data_dir(p)):
+                found.append(name)
+    except OSError:
+        pass
+    return found
+
+
+def data_dir(game):
+    dirs = data_dirs(game)
+    return dirs[0] if dirs else None
+
+
+def _has_game_data(game):
+    return bool(game) and bool(data_dir(game))
 
 
 def steam_game():
-    """The install folder, from Steam's library list."""
+    '''The install folder, from Steam's library list (both editions).'''
     import winreg
     roots = []
-    for hive, key, value in ((winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
-                             (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath")):
+    for hive, key, value in (
+        (winreg.HKEY_CURRENT_USER, 'Software\\Valve\\Steam', 'SteamPath'),
+        (winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\WOW6432Node\\Valve\\Steam', 'InstallPath'),
+    ):
         try:
             with winreg.OpenKey(hive, key) as k:
                 roots.append(winreg.QueryValueEx(k, value)[0])
         except OSError:
-            pass
+            continue
     libraries = []
     for steam in roots:
         libraries.append(steam)
         try:
-            text = open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8").read()
+            text = open(os.path.join(steam, 'steamapps', 'libraryfolders.vdf'), encoding='utf-8').read()
         except OSError:
             continue
-        libraries += [m.replace("\\\\", "\\") for m in re.findall(r'"path"\s+"([^"]+)"', text)]
+        libraries += [m.replace('\\\\', '\\') for m in re.findall('"path"\\s+"([^"]+)"', text)]
+    seen = set()
     for lib in libraries:
-        game = os.path.join(lib, "steamapps", "common", "UmamusumePrettyDerby")
-        if os.path.exists(os.path.join(game, DLL)):
-            return game
+        common = os.path.join(lib, 'steamapps', 'common')
+        key = os.path.normcase(os.path.normpath(common))
+        if key in seen or not os.path.isdir(common):
+            continue
+        seen.add(key)
+        candidates = ['UmamusumePrettyDerby_Jpn', 'UmamusumePrettyDerby']
+        try:
+            candidates += sorted(n for n in os.listdir(common) if 'umamusume' in n.lower() and n not in candidates)
+        except OSError:
+            pass
+        for name in candidates:
+            game = os.path.join(common, name)
+            if _has_game_data(game):
+                return game
     return None
 
 
 def has_data(folder):
-    return bool(folder) and os.path.isfile(os.path.join(folder, "meta"))
+    return bool(folder) and os.path.isfile(os.path.join(folder, 'meta'))
 
 
 def split(path):
-    """A picked folder -> (install folder or None, data folder or None). Takes the install
-    folder, its _Data folder, the Persistent folder or the old LocalLow one."""
+    '''A picked folder -> (install folder or None, data folder or None).'''
+    if not path:
+        return None, None
     p = os.path.normpath(os.path.expandvars(path.strip().strip('"')))
     game = next((c for c in (p, os.path.dirname(p), os.path.dirname(os.path.dirname(p)))
-                 if os.path.isdir(os.path.join(c, DATA_DIR))), None)
+                 if _has_game_data(c)), None)
     data = p if has_data(p) else None
-    if not data and game and has_data(os.path.join(game, DATA_DIR, "Persistent")):
-        data = os.path.join(game, DATA_DIR, "Persistent")
+    if not data and game:
+        for dd in data_dirs(game):
+            persistent = os.path.join(game, dd, 'Persistent')
+            if has_data(persistent):
+                data = persistent
+                break
     return game, data
 
 
 def picked():
     try:
-        return json.load(open(SETTINGS, encoding="utf-8")).get("path") or None
+        return json.load(open(SETTINGS, encoding='utf-8')).get('path') or None
     except (OSError, ValueError):
         return None
 
 
 def pick(path):
-    """Remember a folder the user chose. Raises ValueError when there is no game in it."""
+    '''Remember a folder the user chose. Raises ValueError when there is no game in it.'''
     game, data = split(path)
     if not game and not data:
         raise ValueError("No Uma Musume files in that folder. Pick the game's install folder "
-                         "(UmamusumePrettyDerby) or its data folder (the one with a file called meta).")
+                         "(UmamusumePrettyDerby or UmamusumePrettyDerby_Jpn) or its data folder "
+                         "(the one with a file called meta).")
     os.makedirs(CONFIG, exist_ok=True)
-    with open(SETTINGS, "w", encoding="utf-8") as f:
-        json.dump({"path": os.path.normpath(path.strip().strip('"'))}, f)
-    _cache["at"] = 0.0
+    with open(SETTINGS, 'w', encoding='utf-8') as f:
+        json.dump({'path': os.path.normpath(path.strip().strip('"'))}, f)
+    _cache['at'] = 0.0
     return paths()
 
 
@@ -86,18 +141,22 @@ def _resolve():
         game, data = split(picked())
     game = game or steam_game()
     if not data:
-        found = [d for d in (game and os.path.join(game, DATA_DIR, "Persistent"), LOCALLOW) if has_data(d)]
-        # both can exist after the game moved its data: the one it wrote last is the live one
-        data = max(found, key=lambda d: os.path.getmtime(os.path.join(d, "meta"))) if found else LOCALLOW
+        candidates = []
+        if game:
+            for dd in data_dirs(game):
+                candidates.append(os.path.join(game, dd, 'Persistent'))
+        candidates.append(LOCALLOW)
+        found = [d for d in candidates if has_data(d)]
+        data = max(found, key=lambda d: os.path.getmtime(os.path.join(d, 'meta'))) if found else LOCALLOW
     return game, data
 
 
 def paths():
-    """(install folder or None, data folder), looked up again every few seconds."""
-    if time.time() - _cache["at"] > 3:
-        _cache["game"], _cache["data"] = _resolve()
-        _cache["at"] = time.time()
-    return _cache["game"], _cache["data"]
+    '''(install folder or None, data folder), looked up again every few seconds.'''
+    if time.time() - _cache['at'] > 3:
+        _cache['game'], _cache['data'] = _resolve()
+        _cache['at'] = time.time()
+    return _cache['game'], _cache['data']
 
 
 def game():
@@ -109,12 +168,12 @@ def data():
 
 
 def meta():
-    return os.path.join(data(), "meta")
+    return os.path.join(data(), 'meta')
 
 
 def master():
-    return os.path.join(data(), "master", "master.mdb")
+    return os.path.join(data(), 'master', 'master.mdb')
 
 
 def dat():
-    return os.path.join(data(), "dat")
+    return os.path.join(data(), 'dat')

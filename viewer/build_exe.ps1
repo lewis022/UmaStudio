@@ -18,6 +18,7 @@ try {
         --add-data "static;static" `
         --collect-all UnityPy --collect-all fmod_toolkit --collect-all texture2ddecoder `
         --collect-all etcpak --collect-all astc_encoder --collect-all archspec --collect-all webview `
+        --add-binary "sqlite3mc_x64.dll;." `
         serve.py
     if ($LASTEXITCODE) { throw "PyInstaller failed" }
     Write-Host "Built $PSScriptRoot\dist\UmaStudio\UmaStudio.exe"
